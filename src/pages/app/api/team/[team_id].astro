@@ -3,21 +3,24 @@ export const partial = true
 
 import { deleteTeam, updateTeam, getTeam, addActivity } from '@data/pocketbase'
 
-import { cancelSubscription, searchSubscriptionsByTeamId } from '@lib/stripe'
+import { stopTeamBilling } from '@lib/stripe'
 
 const { team_id = '' } = Astro.params
 
 const team = await getTeam(Astro.locals.pb, team_id)
 
 if (['DELETE', 'PUT'].includes(Astro.request.method) &&
-    team.created_by !== Astro.locals.pb.authStore.record?.id) {
+    (!team.created_by || team.created_by !== Astro.locals.pb.authStore.record?.id)) {
   return new Response(null, { status: 403 })
 }
 
 if (Astro.request.method === 'DELETE') {
-  const res = await searchSubscriptionsByTeamId(team_id)
-  if (res.length > 0) {
-    await cancelSubscription(res[0].id)
+  try {
+    if (!(await stopTeamBilling(team))) {
+      return new Response('Team kept. Check the subscription or wait for Stripe to finish Checkout.', { status: 409 })
+    }
+  } catch {
+    return new Response('Team kept. Could not confirm cancellation with Stripe. Please try again.', { status: 502 })
   }
 
   await deleteTeam(Astro.locals.pb, team_id)
