@@ -99,7 +99,7 @@ export async function deleteProject(pb: TypedPocketBase, id: string) {
 export async function updateProject(
   pb: TypedPocketBase,
   id: string,
-  data: ProjectsRecord
+  data: Partial<ProjectsRecord>
 ) {
   await pb.collection('projects').update(id, data)
 }
@@ -111,7 +111,7 @@ export async function deleteTask(pb: TypedPocketBase, id: string) {
 export async function updateTask(
   pb: TypedPocketBase,
   id: string,
-  data: TasksRecord
+  data: Partial<TasksRecord>
 ) {
   await pb.collection('tasks').update(id, data)
 }
