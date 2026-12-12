@@ -24,20 +24,23 @@ export const POST: APIRoute = async ({ request }) => {
       event.type !== 'customer.subscription.deleted') return ok()
 
   const snapshot = event.data.object
-  if (!snapshot.metadata.team_id || !snapshot.metadata.owner_id) return ok()
+  if (!snapshot.metadata.team_id) return ok()
   // Stripe can retry or deliver events out of order. Read the current state.
   const sub = await stripe.subscriptions.retrieve(snapshot.id)
   const { team_id, owner_id } = sub.metadata
-  if (!team_id || !owner_id || !sub.items.data.some(item => item.price.id === STRIPE_PRICE_ID)) return ok()
+  if (!team_id || team_id !== snapshot.metadata.team_id || !sub.items.data.some(item => item.price.id === STRIPE_PRICE_ID)) return ok()
 
   const pb = await serviceClient()
   const team = await getTeam(pb, team_id).catch(error => {
     if (error.status === 404) return null
     throw error
   })
-  if (!team || team.created_by !== owner_id) return ok()
-  const active = sub.status === 'active' || sub.status === 'trialing'
+  if (!team) return ok()
   const same = team.stripe_subscription_id === sub.id
+  // Older Checkout sessions had no owner_id. Only sync an existing link.
+  const legacy = owner_id === undefined && sub.metadata.what === 'subscription_data'
+  if (legacy ? !same : !owner_id || team.created_by !== owner_id) return ok()
+  const active = sub.status === 'active' || sub.status === 'trialing'
   if (!same && (!active || team.status === TeamsStatusOptions.active)) return ok()
   const status = active ? TeamsStatusOptions.active : TeamsStatusOptions.freezed
   if (same && team.status === status) return ok()
