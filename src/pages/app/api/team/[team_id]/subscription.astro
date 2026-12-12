@@ -1,32 +1,26 @@
 ---
 export const partial = true
 
-import { userIsTeamOwner } from '@data/pocketbase'
-import { cancelSubscription, searchSubscriptionsByTeamId } from '@lib/stripe'
+import { getTeam } from '@data/pocketbase'
+import { cancelSubscription } from '@lib/stripe'
 
+if (Astro.request.method !== 'DELETE') return new Response(null, { status: 405 })
 const { team_id = '' } = Astro.params
-
-//check user is owner of the team
-if (!(await userIsTeamOwner(Astro.locals.pb, team_id))) {
-  return new Response('Not authorized', { status: 401 })
+const team = await getTeam(Astro.locals.pb, team_id)
+if (!team.created_by || team.created_by !== Astro.locals.pb.authStore.record?.id) {
+  return new Response(null, { status: 403 })
 }
 
-//delete subscription
-if (Astro.request.method === 'DELETE') {
-  //delete sub on Stripe, mark project as freezed
-  const res = await searchSubscriptionsByTeamId(team_id)
-  if (res.length > 0) {
-    await cancelSubscription(res[0].id)
+try {
+  if (!(await cancelSubscription(team))) {
+    return new Response('Could not confirm the linked subscription. Check billing first.', { status: 409 })
   }
-
-  // The signed Stripe event updates the team.
-
-  return new Response(null, {
-    status: 204,
-    statusText: 'No Content',
-    headers: {
-      'HX-Redirect': '/app/team/' + team_id,
-    },
-  })
+} catch {
+  return new Response('Could not confirm cancellation with Stripe. Please try again.', { status: 502 })
 }
+
+return new Response(null, {
+  status: 204,
+  headers: { 'HX-Redirect': '/app/team/' + team_id },
+})
 ---
