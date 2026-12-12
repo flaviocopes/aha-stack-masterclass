@@ -1,32 +1,25 @@
 ---
-import { getTeam, userIsTeamOwner } from '@data/pocketbase'
-import { searchSubscriptionsByTeamId } from '@lib/stripe'
+import { getTeam } from '@data/pocketbase'
+import { getSubscription, initStripe } from '@lib/stripe'
 
 const { team_id = '' } = Astro.params
-
 const team = await getTeam(Astro.locals.pb, team_id)
-const is_owner = await userIsTeamOwner(Astro.locals.pb, team_id)
-
-if (!team || !is_owner) {
-  return Astro.redirect('/app/dashboard')
+if (!team.created_by || team.created_by !== Astro.locals.pb.authStore.record?.id) {
+  return new Response(null, { status: 403 })
 }
 
-const team_page_url = new URL(
-  '/app/api/stripe/callback/success/' + team_id,
-  Astro.request.url
-).toString()
-
-const res = await searchSubscriptionsByTeamId(team_id, team_page_url)
-
-if (res.length > 0) {
-  const url = res[0].portal_url!.toString()
-  if (!url) {
-    throw new Error('An unexpected error happened')
+try {
+  const stripe = initStripe()
+  const sub = await getSubscription(stripe, team)
+  if (!sub || sub.status === 'canceled' || sub.status === 'incomplete_expired') {
+    return new Response('Check the subscription linked to this team.', { status: 409 })
   }
-
-  const response = new Response(null, { status: 200 })
-  response.headers.set('HX-Redirect', url)
-
-  return response
+  const session = await stripe.billingPortal.sessions.create({
+    customer: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
+    return_url: new URL('/app/team/' + team_id, Astro.request.url).href,
+  })
+  return new Response(null, { headers: { 'HX-Redirect': session.url } })
+} catch {
+  return new Response('Could not open Stripe billing. Please try again.', { status: 502 })
 }
 ---

@@ -2,7 +2,7 @@ import type Stripe from 'stripe'
 import type { APIRoute } from 'astro'
 import { updateTeam, getTeam, addActivity } from '@data/pocketbase'
 import { TeamsStatusOptions } from '@data/pocketbase-types'
-import { initStripe } from '@lib/stripe'
+import { getCheckout, initStripe } from '@lib/stripe'
 import { serviceClient } from '@lib/service'
 
 export const POST: APIRoute = async ({ request }) => {
@@ -41,7 +41,12 @@ export const POST: APIRoute = async ({ request }) => {
   const legacy = owner_id === undefined && sub.metadata.what === 'subscription_data'
   if (legacy ? !same : !owner_id || team.created_by !== owner_id) return ok()
   const active = sub.status === 'active' || sub.status === 'trialing'
-  if (!same && (!active || team.status === TeamsStatusOptions.active)) return ok()
+  if (!same && team.stripe_subscription_id?.startsWith('cs_')) {
+    const session = await getCheckout(stripe, team)
+    const linked = session.subscription
+    if (!linked) return new Response(null, { status: 503 })
+    if ((typeof linked === 'string' ? linked : linked.id) !== sub.id) return ok()
+  } else if (!same && (!active || team.status === TeamsStatusOptions.active)) return ok()
   const status = active ? TeamsStatusOptions.active : TeamsStatusOptions.freezed
   if (same && team.status === status) return ok()
 
