@@ -1,47 +1,75 @@
-# Astro Starter Kit: Minimal
+## Getting started
 
-```sh
-npm create astro@latest -- --template minimal
+Make sure you have **Node.js 22.23.4 or higher** on a supported even LTS release (Astro does not support odd Node.js releases).
+
+Install the locked dependencies cleanly with:
+
+```bash
+npm ci
 ```
 
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/withastro/astro/tree/latest/examples/minimal)
-[![Open with CodeSandbox](https://assets.codesandbox.io/github/button-edit-lime.svg)](https://codesandbox.io/p/sandbox/github/withastro/astro/tree/latest/examples/minimal)
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/withastro/astro?devcontainer_path=.devcontainer/minimal/devcontainer.json)
+### 1. Start a local PocketBase test project
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+1. Start a clean local PocketBase instance for practice (default URL: `http://127.0.0.1:8090`).
+2. Open the Admin UI at `http://127.0.0.1:8090/_/` and create a local superuser account.
+3. Go to **Settings -> Import collections** and import the checkpoint schema JSON from the course that matches the stage/branch you are running.
 
-## 🚀 Project Structure
+### 2. Configure `.env`
 
-Inside of your Astro project, you'll see the following folders and files:
+Create a local `.env` file in the project root (never commit `.env` or any real secrets to Git):
 
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
+```env
+POCKETBASE_URL=http://127.0.0.1:8090
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+#### From Stage 3 (Authentication and Turnstile)
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+Configure SMTP in your local PocketBase settings (for example with Mailtrap) if you want to test email verification and password reset links.
 
-Any static assets, like images, can be placed in the `public/` directory.
+Create a Cloudflare Turnstile widget with `localhost` in its Hostnames list and add its keys to `.env`:
 
-## 🧞 Commands
+```env
+TURNSTILE_SITE_KEY=your_turnstile_site_key
+TURNSTILE_SITE_SECRET=your_turnstile_site_secret
+```
 
-All commands are run from the root of the project, from a terminal:
+#### From Stage 5 (Teams, Stripe, and PocketBase service account)
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+1. In your local PocketBase Admin UI, open the locked `course_service` auth collection and manually create one dedicated service record (for example `service@secretplan.local` with a strong random password). Add its credentials to `.env`:
 
-## 👀 Want to learn more?
+```env
+PB_SERVICE_EMAIL=service@secretplan.local
+PB_SERVICE_PASSWORD=your_strong_random_password
+```
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+2. Create a clean **Stripe Sandbox** (leave your live account defaults and account-wide settings untouched), create a recurring subscription product, and copy its test keys and price ID (`price_*`) into `.env`:
+
+```env
+STRIPE_PUBLIC_KEY=pk_test_...
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PRICE_ID=price_...
+```
+
+3. Forward subscription webhooks to your local server with the Stripe CLI (in a separate terminal window) and copy the printed signing secret into `STRIPE_WEBHOOK_SECRET`:
+
+```bash
+stripe listen --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:4321/app/api/stripe/webhook
+```
+
+```env
+STRIPE_WEBHOOK_SECRET=whsec_...
+```
+
+### 3. Run and build
+
+Start the local development server:
+
+```bash
+npm run dev
+```
+
+Verify a production build:
+
+```bash
+npm run build
+```
