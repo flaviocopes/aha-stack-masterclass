@@ -1,8 +1,13 @@
+import { getTeam } from '@data/pocketbase'
 import { initStripe } from '@lib/stripe'
 import type { APIRoute } from 'astro'
 
-export const POST: APIRoute = async ({ params, request }) => {
+export const POST: APIRoute = async ({ params, request, locals }) => {
   const team_id = params.team_id
+  if (!team_id) return new Response(null, { status: 400 })
+  const team = await getTeam(locals.pb, team_id)
+  if (team.created_by !== locals.pb.authStore.record?.id) return new Response(null, { status: 403 })
+  if (team.status === 'active') return new Response(null, { status: 409 })
 
   const team_page_url = new URL(
     '/app/api/stripe/callback/success/' + team_id,
@@ -12,17 +17,16 @@ export const POST: APIRoute = async ({ params, request }) => {
   const stripe = initStripe()
 
   const session = await stripe.checkout.sessions.create({
-    //@ts-expect-error
     client_reference_id: team_id,
     line_items: [
       {
-        price: import.meta.env.STRIPE_PRICE_ID || process.env.STRIPE_PRICE_ID,
+        price: process.env.STRIPE_PRICE_ID,
         quantity: 1,
       },
     ],
     subscription_data: {
       metadata: {
-        what: 'subscription_data',
+        owner_id: team.created_by,
         team_id,
         team_page_url,
       },

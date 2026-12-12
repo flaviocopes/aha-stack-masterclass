@@ -9,6 +9,11 @@ const { team_id = '' } = Astro.params
 
 const team = await getTeam(Astro.locals.pb, team_id)
 
+if (['DELETE', 'PUT'].includes(Astro.request.method) &&
+    team.created_by !== Astro.locals.pb.authStore.record?.id) {
+  return new Response(null, { status: 403 })
+}
+
 if (Astro.request.method === 'DELETE') {
   const res = await searchSubscriptionsByTeamId(team_id)
   if (res.length > 0) {

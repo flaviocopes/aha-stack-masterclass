@@ -1,18 +1,16 @@
+import { serviceClient } from '@lib/service'
 import { addMember, deleteInvite, getInvite } from '@src/data/pocketbase'
 
-import { getCurrentUserId } from '@lib/auth'
 
 import type { APIRoute } from 'astro'
 
 export const POST: APIRoute = async ({ params, locals }) => {
   const invite = await getInvite(locals.pb, params.invite_id!)
+  const user = locals.pb.authStore.record
+  if (!user?.verified || user.email !== invite.email) return new Response(null, { status: 403 })
 
   if (invite) {
-    await addMember(
-      locals.pb,
-      invite.team,
-      getCurrentUserId(locals.pb) as string
-    )
+    await addMember(await serviceClient(), invite.team, user.id)
     await deleteInvite(locals.pb, params.invite_id!)
   }
 

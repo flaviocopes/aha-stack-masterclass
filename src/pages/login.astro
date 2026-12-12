@@ -85,8 +85,7 @@ if (Astro.request.method === 'POST') {
 
         <div
           class='cf-turnstile mt-6 flex justify-center'
-          data-sitekey={import.meta.env.TURNSTILE_SITE_KEY ||
-            process.env.TURNSTILE_SITE_KEY}>
+          data-sitekey={process.env.TURNSTILE_SITE_KEY}>
         </div>
 
         <input
