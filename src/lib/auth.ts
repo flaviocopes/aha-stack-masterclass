@@ -74,7 +74,7 @@ export async function isLoggedIn(pb: TypedPocketBase, request: Request) {
       return true
     }
   } catch (error) {
-    console.error('Error refreshing auth store:', error)
+    console.error('Session refresh failed')
     // clear the auth store on failed refresh
     pb.authStore.clear()
   }
@@ -136,10 +136,10 @@ export async function sendVerificationEmail(
 export async function processTurnstile(cf_turnstile_response: string) {
   const url = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
+  const secret = process.env.TURNSTILE_SITE_SECRET
+  if (!secret) return false
   const requestBody = new URLSearchParams({
-    secret:
-      import.meta.env.TURNSTILE_SITE_SECRET ||
-      process.env.TURNSTILE_SITE_SECRET,
+    secret,
     response: cf_turnstile_response,
   })
 
