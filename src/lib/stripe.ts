@@ -1,4 +1,5 @@
 import Stripe from 'stripe'
+import type { TeamsResponse } from '@data/pocketbase-types'
 
 export function initStripe() {
   const key = process.env.STRIPE_SECRET_KEY
@@ -6,48 +7,46 @@ export function initStripe() {
   return new Stripe(key)
 }
 
-export async function cancelSubscription(subscription_id: string) {
-  const stripe = initStripe()
-
-  try {
-    await stripe.subscriptions.cancel(subscription_id)
-  } catch (error) {
-    console.error('Error during cancellation: ', error)
-    throw error
+export async function getCheckout(stripe: Stripe, team: TeamsResponse) {
+  const session = await stripe.checkout.sessions.retrieve(team.stripe_subscription_id)
+  if (session.id !== team.stripe_subscription_id ||
+      session.client_reference_id !== team.id || session.mode !== 'subscription' ||
+      session.metadata?.owner_id !== team.created_by) {
+    throw new Error('Checkout does not match the team')
   }
+  return session
 }
 
-export async function searchSubscriptionsByTeamId(
-  team_id: string,
-  return_url?: string
-) {
-  const stripe = initStripe()
-  const search = await stripe.subscriptions.search({
-    expand: ['data.customer'],
-    query: `metadata["team_id"]:"${encodeURI(team_id)}" AND status:'active'`,
-  })
+export async function getSubscription(stripe: Stripe, team: TeamsResponse) {
+  const id = team.stripe_subscription_id
+  const price = process.env.STRIPE_PRICE_ID
+  if (!id?.startsWith('sub_') || !price || !team.created_by) return null
+  const sub = await stripe.subscriptions.retrieve(id)
+  const { team_id, owner_id, what } = sub.metadata
+  const legacy = owner_id === undefined && what === 'subscription_data'
+  if (sub.id !== id || team_id !== team.id || (!legacy && owner_id !== team.created_by) ||
+      !sub.items.data.some(item => item.price.id === price)) return null
+  return sub
+}
 
-  const res = await Promise.all(
-    search.data.map(async (subscription) => {
-      const customer = subscription.customer
-      if (typeof customer === 'string') {
-        throw new Error('data.customer was not expanded in search')
-      }
-      const portal_url = return_url
-        ? (
-            await stripe.billingPortal.sessions.create({
-              customer: customer.id,
-              return_url: return_url,
-            })
-          ).url
-        : undefined
-      return {
-        id: subscription.id,
-        active: subscription.status === 'active',
-        email: 'email' in customer && customer.email,
-        portal_url,
-      }
-    })
-  )
-  return res
+export async function cancelSubscription(team: TeamsResponse) {
+  const stripe = initStripe()
+  const sub = await getSubscription(stripe, team)
+  if (!sub) return false
+  if (sub.status === 'canceled' || sub.status === 'incomplete_expired') return true
+  const result = await stripe.subscriptions.cancel(sub.id)
+  return result.id === sub.id && result.status === 'canceled'
+}
+
+export async function stopTeamBilling(team: TeamsResponse) {
+  const id = team.stripe_subscription_id
+  if (!id) return team.status === 'inactive'
+  if (!id.startsWith('cs_')) return cancelSubscription(team)
+  if (team.status === 'active') return false
+  const stripe = initStripe()
+  const session = await getCheckout(stripe, team)
+  if (session.status === 'expired') return true
+  if (session.status !== 'open') return false
+  const expired = await stripe.checkout.sessions.expire(session.id)
+  return expired.id === session.id && expired.status === 'expired'
 }
