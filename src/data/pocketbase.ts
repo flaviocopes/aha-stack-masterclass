@@ -131,26 +131,13 @@ export async function getStarredTasks(
   return tasks
 }
 
-export function processImages(pb: TypedPocketBase, task: TasksResponse) {
-  type ImageItem = {
-    name: string
-    url: string
-    url_larger: string
-  }
-
-  const images: ImageItem[] = []
-
-  task.images?.map((image: string) => {
-    images.push({
-      name: image,
-      url: pb.files.getURL(task, image, {
-        thumb: '0x200',
-      }),
-      url_larger: pb.files.getURL(task, image, {
-        thumb: '0x800',
-      }),
-    })
+export function processImages(task: TasksResponse) {
+  return (task.images ?? []).map(name => {
+    const path = `/app/api/task-image/${task.id}?name=${encodeURIComponent(name)}`
+    return {
+      name,
+      url: path + '&thumb=0x200',
+      url_larger: path + '&thumb=0x800',
+    }
   })
-
-  return images
 }
