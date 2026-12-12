@@ -342,7 +342,7 @@ export async function addActivity({
     project,
     text,
     type,
-    user: pb.authStore.record?.id,
+    user: pb.authStore.record?.collectionName === 'users' ? pb.authStore.record.id : '',
   })
 }
 
