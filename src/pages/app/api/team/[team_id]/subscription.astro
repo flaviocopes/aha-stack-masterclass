@@ -1,8 +1,7 @@
 ---
 export const partial = true
 
-import { userIsTeamOwner, updateTeam } from '@data/pocketbase'
-import { TeamsStatusOptions } from '@data/pocketbase-types'
+import { userIsTeamOwner } from '@data/pocketbase'
 import { cancelSubscription, searchSubscriptionsByTeamId } from '@lib/stripe'
 
 const { team_id = '' } = Astro.params
@@ -20,10 +19,7 @@ if (Astro.request.method === 'DELETE') {
     await cancelSubscription(res[0].id)
   }
 
-  await updateTeam(Astro.locals.pb, team_id, {
-    id: team_id,
-    status: TeamsStatusOptions.freezed,
-  })
+  // The signed Stripe event updates the team.
 
   return new Response(null, {
     status: 204,
