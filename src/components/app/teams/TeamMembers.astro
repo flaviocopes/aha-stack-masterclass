@@ -29,7 +29,7 @@ const owner = await getOwnerOfTeam(Astro.locals.pb, team)
       )
     }
 
-    <span class='flex-1 ml-2'>{owner.username}</span>
+    <span class='flex-1 ml-2'>{owner.name}</span>
     <span>{owner.email}</span>
   </div>
 
@@ -43,7 +43,7 @@ const owner = await getOwnerOfTeam(Astro.locals.pb, team)
             you
           </span>
         )}
-        <span class='flex-1'>{member.username}</span>
+        <span class='flex-1'>{member.name}</span>
         <span>{member.email}</span>
       </div>
     ))

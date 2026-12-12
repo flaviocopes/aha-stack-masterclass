@@ -29,7 +29,7 @@ const { title = 'Secretplan' } = Astro.props
       media='(prefers-color-scheme: dark)'
     />
 
-    <script is:inline>
+    <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
           navigator.serviceWorker
