@@ -4,7 +4,7 @@ import { processImages } from '@data/pocketbase'
 
 import IconDelete from "@components/app/icons/IconDelete.astro";
 
-const images = processImages(Astro.locals.pb, task)
+const images = processImages(task)
 ---
 
 <div class={images.length ? 'flex flex-wrap mt-2 gap-4' : ''}>
