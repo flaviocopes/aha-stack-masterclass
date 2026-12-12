@@ -25,8 +25,10 @@ type TexpandTeam = {
   team: TeamsResponse
 }
 
-type TexpandUser = {
-  user: UsersResponse
+type TexpandCombined = {
+  team?: TeamsResponse
+  project?: ProjectsResponse
+  user?: UsersResponse
 }
 
 function getStatus(project: ProjectsResponse) {
@@ -135,7 +137,7 @@ export async function deleteProject(pb: TypedPocketBase, id: string) {
 export async function updateProject(
   pb: TypedPocketBase,
   id: string,
-  data: ProjectsRecord
+  data: Partial<ProjectsRecord>
 ) {
   await pb.collection('projects').update(id, data)
 }
@@ -147,7 +149,7 @@ export async function deleteTask(pb: TypedPocketBase, id: string) {
 export async function updateTask(
   pb: TypedPocketBase,
   id: string,
-  data: TasksRecord
+  data: Partial<TasksRecord>
 ) {
   await pb.collection('tasks').update(id, data)
 }
@@ -382,16 +384,16 @@ export async function getActivities({
   }
 
   if (!team_id && !project_id && !user_id) {
-    //@ts-expect-error
-    options.perPage = 100
+    const result = await pb
+      .collection('activities')
+      .getList<ActivitiesResponse<TexpandCombined>>(1, 100, options)
+
+    return result.items
   }
 
-  //@ts-expect-error
-  const activities: ActivitiesResponse<
-    TexpandTeam,
-    TexpandProject,
-    TexpandUser
-  >[] = await pb.collection('activities').getFullList(options)
+  const activities: ActivitiesResponse<TexpandCombined>[] = await pb
+    .collection('activities')
+    .getFullList(options)
 
   return activities
 }
@@ -420,7 +422,10 @@ export async function getCollaborators(pb: TypedPocketBase) {
           }
         })
       )
-      collaborators.push(await getOwnerOfTeam(pb, team))
+      const owner = await getOwnerOfTeam(pb, team)
+      if (!collaborators.some((collaborator) => collaborator.id === owner.id)) {
+        collaborators.push(owner)
+      }
     })
   )
 

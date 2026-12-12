@@ -8,7 +8,7 @@ import type { ProjectsResponse } from '@data/pocketbase-types'
   {
     projects.map((project: ProjectsResponse, index: number) => (
       <a
-        data-{...{ preload: 'mouseover' }}
+        {...{ preload: 'mouseover' }}
         href={`/app/project/${project.id}`}
         class={
           'block bg-zinc-100 dark:bg-zinc-900 py-2 pl-2 cursor-pointer  hover:bg-zinc-200 dark:hover:bg-zinc-800 border dark:border-0 dark:border-b dark:border-zinc-800 text-zinc-800 dark:text-white' +
