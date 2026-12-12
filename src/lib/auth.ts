@@ -169,5 +169,5 @@ export async function setCurrentUserName(pb: TypedPocketBase, name: string) {
 }
 
 export function getCookie(pb: TypedPocketBase) {
-  return pb.authStore.exportToCookie({ secure: false })
+  return pb.authStore.exportToCookie({ secure: !import.meta.env.DEV })
 }
