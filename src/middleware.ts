@@ -5,7 +5,7 @@ import { isLoggedIn, isUserVerified } from '@lib/auth'
 
 export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.pb = new PocketBase(
-    import.meta.env.POCKETBASE_URL || process.env.POCKETBASE_URL
+    process.env.POCKETBASE_URL
   ) as TypedPocketBase
 
   // globally disable auto cancellation

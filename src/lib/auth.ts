@@ -11,7 +11,7 @@ export const isValidEmail = (email: string) => {
 export const isValidPassword = (password: string) => {
   if (typeof password !== 'string') return false
   if (password.length > 255) return false
-  if (password.length < 4) return false
+  if (password.length < 8) return false
   return true
 }
 
@@ -48,7 +48,7 @@ export async function loginUser(
 
 export function setCookieAndRedirectToDashboard(pb: TypedPocketBase) {
   return new Response(null, {
-    status: 301,
+    status: 303,
     headers: {
       Location: '/app/dashboard',
       //set secure false on localhost for Safari compatibility
@@ -74,7 +74,7 @@ export async function isLoggedIn(pb: TypedPocketBase, request: Request) {
       return true
     }
   } catch (error) {
-    console.error('Error refreshing auth store:', error)
+    console.error('Session refresh failed')
     // clear the auth store on failed refresh
     pb.authStore.clear()
   }
@@ -141,10 +141,10 @@ export async function sendVerificationEmail(
 export async function processTurnstile(cf_turnstile_response: string) {
   const url = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
+  const secret = process.env.TURNSTILE_SITE_SECRET
+  if (!secret) return false
   const requestBody = new URLSearchParams({
-    secret:
-      import.meta.env.TURNSTILE_SITE_SECRET ||
-      process.env.TURNSTILE_SITE_SECRET,
+    secret,
     response: cf_turnstile_response,
   })
 
