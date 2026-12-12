@@ -11,7 +11,7 @@ export const isValidEmail = (email: string) => {
 export const isValidPassword = (password: string) => {
   if (typeof password !== 'string') return false
   if (password.length > 255) return false
-  if (password.length < 4) return false
+  if (password.length < 8) return false
   return true
 }
 
@@ -48,7 +48,7 @@ export async function loginUser(
 
 export function setCookieAndRedirectToDashboard(pb: TypedPocketBase) {
   return new Response(null, {
-    status: 301,
+    status: 303,
     headers: {
       Location: '/app/dashboard',
       //set secure false on localhost for Safari compatibility

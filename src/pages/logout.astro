@@ -8,10 +8,10 @@ if (!(await isLoggedIn(Astro.locals.pb, Astro.request))) {
 if (Astro.request.method === 'POST') {
   Astro.locals.pb.authStore.clear()
   return new Response('', {
-    status: 301,
+    status: 200,
     headers: {
       'HX-Redirect': '/login',
-      'Set-Cookie': 'pb_auth=; expires=Thu, 01 Jan 1970 00:00:00 UTC;',
+      'Set-Cookie': 'pb_auth=; Path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;',
     },
   })
 }
