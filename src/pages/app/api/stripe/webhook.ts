@@ -1,94 +1,54 @@
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 import type { APIRoute } from 'astro'
-
-import { updateTeam, getTeam, addActivity } from '@src/data/pocketbase'
-import { TeamsStatusOptions } from '@src/data/pocketbase-types'
+import { updateTeam, getTeam, addActivity } from '@data/pocketbase'
+import { TeamsStatusOptions } from '@data/pocketbase-types'
 import { initStripe } from '@lib/stripe'
+import { serviceClient } from '@lib/service'
 
-export const POST: APIRoute = async ({ request, locals }) => {
-  const webhook_secret =
-    import.meta.env.STRIPE_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET
-  const stripe = initStripe()
-
+export const POST: APIRoute = async ({ request }) => {
   const signature = request.headers.get('stripe-signature')
-
-  if (!signature) {
-    throw new Error('No signature header provided.')
-  }
-
-  const raw_body = await request.text()
-
+  const { STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID } = process.env
+  if (!STRIPE_WEBHOOK_SECRET || !STRIPE_PRICE_ID) return new Response(null, { status: 503 })
+  if (!signature) return new Response(null, { status: 400 })
+  const stripe = initStripe()
   let event: Stripe.Event
-
   try {
-    event = stripe.webhooks.constructEvent(raw_body, signature, webhook_secret)
-  } catch (err: any) {
-    console.error(`Webhook signature verification failed: ${err.message}`)
-
-    return new Response(`Webhook Error: ${err.message}`, {
-      status: 400,
-    })
+    event = stripe.webhooks.constructEvent(await request.text(), signature, STRIPE_WEBHOOK_SECRET)
+  } catch {
+    return new Response('Invalid signature', { status: 400 })
   }
 
-  if (event.type === 'customer.subscription.created') {
-    const subscription = event.data.object
-    const { metadata } = subscription
-    const { team_id, team_page_url } = metadata
-    const team = await getTeam(locals.pb, team_id)
+  const ok = () => new Response(null, { status: 204 })
+  if (event.type !== 'customer.subscription.created' &&
+      event.type !== 'customer.subscription.updated' &&
+      event.type !== 'customer.subscription.deleted') return ok()
 
-    const portal_url = (
-      await stripe.billingPortal.sessions.create({
-        customer: subscription.customer as string,
-        return_url: team_page_url,
-      })
-    ).url
+  const snapshot = event.data.object
+  if (!snapshot.metadata.team_id || !snapshot.metadata.owner_id) return ok()
+  // Stripe can retry or deliver events out of order. Read the current state.
+  const sub = await stripe.subscriptions.retrieve(snapshot.id)
+  const { team_id, owner_id } = sub.metadata
+  if (!team_id || !owner_id || !sub.items.data.some(item => item.price.id === STRIPE_PRICE_ID)) return ok()
 
-    await updateTeam(locals.pb, team_id, {
-      id: team_id,
-      status: TeamsStatusOptions.active,
-      portal_url,
-      stripe_subscription_id: subscription.id,
-    })
+  const pb = await serviceClient()
+  const team = await getTeam(pb, team_id).catch(error => {
+    if (error.status === 404) return null
+    throw error
+  })
+  if (!team || team.created_by !== owner_id) return ok()
+  const active = sub.status === 'active' || sub.status === 'trialing'
+  const same = team.stripe_subscription_id === sub.id
+  if (!same && (!active || team.status === TeamsStatusOptions.active)) return ok()
+  const status = active ? TeamsStatusOptions.active : TeamsStatusOptions.freezed
+  if (same && team.status === status) return ok()
 
-    await addActivity({
-      pb: locals.pb,
-      team: team_id,
-      project: '',
-      text: `Team ${team.name} subscription created`,
-      type: 'subscription_created',
-    })
-  }
-
-  if (event.type === 'customer.subscription.deleted') {
-    const { id: subscription_id, metadata } = event.data.object
-
-    const { team_id } = metadata
-
-    const team = await getTeam(locals.pb, team_id)
-
-    if (!team) {
-      throw new Error('Team not found')
-    }
-
-    const { stripe_subscription_id } = team
-
-    if (stripe_subscription_id !== subscription_id) {
-      throw new Error('Subscription ID mismatch')
-    }
-
-    await updateTeam(locals.pb, team_id, {
-      id: team_id,
-      status: TeamsStatusOptions.freezed,
-    })
-
-    await addActivity({
-      pb: locals.pb,
-      team: team_id,
-      project: '',
-      text: `Team ${team.name} subscription deleted`,
-      type: 'subscription_deleted',
-    })
-  }
-
-  return new Response('Event received', { status: 200 })
+  await updateTeam(pb, team_id, { id: team_id, status, stripe_subscription_id: sub.id })
+  await addActivity({
+    pb,
+    team: team_id,
+    project: '',
+    text: active ? 'Subscription active' : 'Subscription inactive',
+    type: active ? 'subscription_created' : 'subscription_deleted',
+  })
+  return ok()
 }
